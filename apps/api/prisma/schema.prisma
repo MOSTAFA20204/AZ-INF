@@ -1,0 +1,544 @@
+// AZTEAC InfraOps — system of record.
+// Conventions: UUID PKs, money as Decimal(20,6), ISO 4217 currency codes, calendar dates as @db.Date (UTC).
+// Constraints Prisma cannot express (range exclusion, closed periods, append-only audit) live in
+// prisma/migrations/*_constraints/migration.sql.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CostKind {
+  actual
+  estimated
+  forecast
+}
+
+enum DataSource {
+  provider_api
+  invoice_import
+  manual
+  agent
+  derived
+}
+
+enum EnvKind {
+  development
+  staging
+  production
+  testing
+}
+
+enum AllocMethod {
+  equal
+  fixed_percent
+  cpu
+  ram
+  storage
+  bandwidth
+  weighted
+  manual
+}
+
+enum IdlePolicy {
+  spread
+  overhead
+}
+
+enum IntegrationStatus {
+  connected
+  disconnected
+  auth_failed
+  syncing
+  sync_failed
+  manual
+}
+
+enum BillingModel {
+  fixed_monthly
+  annual
+  hourly
+  per_second
+  per_request
+  per_gb
+  per_transaction
+  tiered
+  usage
+}
+
+enum ClientStatus {
+  prospect
+  active
+  paused
+  churned
+}
+
+enum RevenueKind {
+  recurring
+  one_time
+  annual_prepaid
+  usage
+}
+
+enum CostCategory {
+  infrastructure
+  third_party
+  labor
+  overhead
+  one_time
+  credit
+}
+
+enum PaidBy {
+  azteac
+  client
+}
+
+// ───────────── Identity & access ─────────────
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  email         String    @unique
+  name          String
+  passwordHash  String    @map("password_hash")
+  mfaSecretEnc  String?   @map("mfa_secret_enc")
+  mfaEnabled    Boolean   @default(false) @map("mfa_enabled")
+  isActive      Boolean   @default(true) @map("is_active")
+  failedLogins  Int       @default(0) @map("failed_logins")
+  lockedUntil   DateTime? @map("locked_until")
+  lastLoginAt   DateTime? @map("last_login_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  roles         UserRole[]
+  clientScopes  UserClientScope[]
+  sessions      Session[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String     @id @default(uuid()) @db.Uuid
+  key         String     @unique // super_admin, infra_manager, finance_manager, technical, viewer
+  name        String
+  permissions String[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+/// Restricts scoped roles (technical, viewer) to these clients.
+model UserClientScope {
+  userId   String @map("user_id") @db.Uuid
+  clientId String @map("client_id") @db.Uuid
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([userId, clientId])
+  @@map("user_client_scopes")
+}
+
+model Session {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  mfaVerified Boolean   @default(false) @map("mfa_verified")
+  ip          String?
+  userAgent   String?   @map("user_agent")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at")
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime @default(now())
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  before    Json?
+  after     Json?
+  ip        String?
+  requestId String?  @map("request_id")
+
+  @@index([entity, entityId, at(sort: Desc)])
+  @@map("audit_logs")
+}
+
+// ───────────── Clients & projects ─────────────
+
+model Client {
+  id              String        @id @default(uuid()) @db.Uuid
+  code            String        @unique
+  companyName     String        @map("company_name")
+  status          ClientStatus  @default(active)
+  billingCurrency String        @map("billing_currency") @db.Char(3)
+  contactName     String?       @map("contact_name")
+  contactEmail    String?       @map("contact_email")
+  contactPhone    String?       @map("contact_phone")
+  contractRef     String?       @map("contract_ref")
+  startDate       DateTime?     @map("start_date") @db.Date
+  endDate         DateTime?     @map("end_date") @db.Date
+  notes           String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  deletedAt       DateTime?     @map("deleted_at")
+  projects        Project[]
+  revenueLines    RevenueLine[]
+  scopes          UserClientScope[]
+  providerAccounts ProviderAccount[]
+
+  @@map("clients")
+}
+
+model RevenueLine {
+  id          String      @id @default(uuid()) @db.Uuid
+  clientId    String      @map("client_id") @db.Uuid
+  projectId   String?     @map("project_id") @db.Uuid
+  kind        RevenueKind
+  description String
+  amount      Decimal     @db.Decimal(20, 6)
+  currency    String      @db.Char(3)
+  /// recurring: monthly amount; annual_prepaid: amount per year; one_time/usage: amount in the period.
+  periodStart DateTime    @map("period_start") @db.Date
+  periodEnd   DateTime?   @map("period_end") @db.Date
+  source      DataSource  @default(manual)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  client      Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project     Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, periodStart])
+  @@map("revenue_lines")
+}
+
+model Project {
+  id              String        @id @default(uuid()) @db.Uuid
+  clientId        String        @map("client_id") @db.Uuid
+  name            String
+  projectType     String        @map("project_type")
+  techStack       String[]      @map("tech_stack")
+  repoUrl         String?       @map("repo_url")
+  deploymentNotes String?       @map("deployment_notes")
+  status          String        @default("active")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  client          Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  environments    Environment[]
+  revenueLines    RevenueLine[]
+
+  @@unique([clientId, name])
+  @@map("projects")
+}
+
+model Environment {
+  id          String     @id @default(uuid()) @db.Uuid
+  projectId   String     @map("project_id") @db.Uuid
+  kind        EnvKind
+  name        String
+  domains     String[]
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  ruleShares  AllocationRuleShare[]
+  allocations CostAllocation[]
+
+  @@unique([projectId, name])
+  @@map("environments")
+}
+
+// ───────────── Providers & infrastructure ─────────────
+
+model Provider {
+  id           String            @id @default(uuid()) @db.Uuid
+  slug         String            @unique
+  name         String
+  category     String
+  /// { inventory, billing, usage, metrics, bandwidth, pricing } booleans
+  capabilities Json
+  docsUrl      String?           @map("docs_url")
+  accounts     ProviderAccount[]
+
+  @@map("providers")
+}
+
+model ProviderAccount {
+  id                String               @id @default(uuid()) @db.Uuid
+  providerId        String               @map("provider_id") @db.Uuid
+  label             String
+  externalAccountId String?              @map("external_account_id")
+  paidBy            PaidBy               @default(azteac) @map("paid_by")
+  clientId          String?              @map("client_id") @db.Uuid
+  status            IntegrationStatus    @default(manual)
+  lastSyncedAt      DateTime?            @map("last_synced_at")
+  lastError         String?              @map("last_error")
+  provider          Provider             @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  client            Client?              @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  credential        EncryptedCredential?
+  resources         InfrastructureResource[]
+  costEntries       CostEntry[]
+
+  @@map("provider_accounts")
+}
+
+model EncryptedCredential {
+  providerAccountId String          @id @map("provider_account_id") @db.Uuid
+  ciphertext        Bytes
+  iv                Bytes
+  authTag           Bytes           @map("auth_tag")
+  wrappedDek        Bytes           @map("wrapped_dek")
+  kekVersion        Int             @map("kek_version")
+  scopes            String[]
+  rotatedAt         DateTime        @default(now()) @map("rotated_at")
+  account           ProviderAccount @relation(fields: [providerAccountId], references: [id], onDelete: Cascade)
+
+  @@map("encrypted_credentials")
+}
+
+model InfrastructureResource {
+  id                String           @id @default(uuid()) @db.Uuid
+  providerAccountId String?          @map("provider_account_id") @db.Uuid
+  parentId          String?          @map("parent_id") @db.Uuid
+  resourceType      String           @map("resource_type")
+  name              String
+  externalId        String?          @map("external_id")
+  region            String?
+  status            String           @default("active")
+  /// Typed details validated per resource_type (OS, IP, storage type, bandwidth allowance …).
+  spec              Json             @default("{}")
+  capacityCpu       Decimal?         @map("capacity_cpu") @db.Decimal(12, 3)
+  capacityRamMb     Decimal?         @map("capacity_ram_mb") @db.Decimal(14, 2)
+  capacityDiskGb    Decimal?         @map("capacity_disk_gb") @db.Decimal(14, 2)
+  capacityBwGb      Decimal?         @map("capacity_bw_gb") @db.Decimal(14, 2)
+  isShared          Boolean          @default(false) @map("is_shared")
+  source            DataSource       @default(manual)
+  activeFrom        DateTime         @map("active_from") @db.Date
+  activeTo          DateTime?        @map("active_to") @db.Date
+  renewalDate       DateTime?        @map("renewal_date") @db.Date
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  providerAccount   ProviderAccount? @relation(fields: [providerAccountId], references: [id], onDelete: Restrict)
+  parent            InfrastructureResource?  @relation("ResourceTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children          InfrastructureResource[] @relation("ResourceTree")
+  pricingPlans      PricingPlan[]
+  costEntries       CostEntry[]
+  allocationRules   AllocationRule[]
+  usageSnapshots    ResourceUsageSnapshot[]
+
+  @@unique([providerAccountId, externalId])
+  @@index([resourceType, status])
+  @@index([renewalDate])
+  @@map("infrastructure_resources")
+}
+
+model PricingPlan {
+  id           String           @id @default(uuid()) @db.Uuid
+  resourceId   String           @map("resource_id") @db.Uuid
+  billingModel BillingModel     @map("billing_model")
+  currency     String           @db.Char(3)
+  resource     InfrastructureResource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  history      PricingHistory[]
+
+  @@map("pricing_plans")
+}
+
+/// Effective-dated, append-only. A price change closes the previous row and adds a new one.
+model PricingHistory {
+  id               String      @id @default(uuid()) @db.Uuid
+  pricingPlanId    String      @map("pricing_plan_id") @db.Uuid
+  effectiveFrom    DateTime    @map("effective_from") @db.Date
+  effectiveTo      DateTime?   @map("effective_to") @db.Date
+  unitPrice        Decimal     @map("unit_price") @db.Decimal(20, 6)
+  unitSize         Decimal     @default(1) @map("unit_size") @db.Decimal(20, 6)
+  unit             String      @default("month")
+  includedQuantity Decimal     @default(0) @map("included_quantity") @db.Decimal(20, 6)
+  tiers            Json?
+  monthlyCap       Decimal?    @map("monthly_cap") @db.Decimal(20, 6)
+  taxRate          Decimal     @default(0) @map("tax_rate") @db.Decimal(8, 6)
+  discountRate     Decimal     @default(0) @map("discount_rate") @db.Decimal(8, 6)
+  fixedFee         Decimal     @default(0) @map("fixed_fee") @db.Decimal(20, 6)
+  source           DataSource  @default(manual)
+  evidenceUrl      String?     @map("evidence_url")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  createdBy        String?     @map("created_by") @db.Uuid
+  plan             PricingPlan @relation(fields: [pricingPlanId], references: [id], onDelete: Restrict)
+  costEntries      CostEntry[]
+
+  @@index([pricingPlanId, effectiveFrom(sort: Desc)])
+  @@map("pricing_history")
+}
+
+model ExchangeRate {
+  base     String   @db.Char(3)
+  quote    String   @db.Char(3)
+  rateDate DateTime @map("rate_date") @db.Date
+  rate     Decimal  @db.Decimal(20, 10)
+  source   String
+
+  @@id([base, quote, rateDate, source])
+  @@map("exchange_rates")
+}
+
+// ───────────── Costs & allocation ─────────────
+
+model CostEntry {
+  id                String           @id @default(uuid()) @db.Uuid
+  resourceId        String?          @map("resource_id") @db.Uuid
+  providerAccountId String?          @map("provider_account_id") @db.Uuid
+  /// Direct costs not tied to a shared resource (labor, a client's SaaS) go straight to an environment.
+  environmentId     String?          @map("environment_id") @db.Uuid
+  category          CostCategory     @default(infrastructure)
+  kind              CostKind
+  source            DataSource
+  confidence        Decimal          @default(1) @db.Decimal(3, 2)
+  description       String?
+  periodStart       DateTime         @map("period_start") @db.Date
+  periodEnd         DateTime         @map("period_end") @db.Date
+  quantity          Decimal?         @db.Decimal(20, 6)
+  unit              String?
+  amount            Decimal          @db.Decimal(20, 6)
+  currency          String           @db.Char(3)
+  fxRate            Decimal          @map("fx_rate") @db.Decimal(20, 10)
+  fxFallback        Boolean          @default(false) @map("fx_fallback")
+  amountBase        Decimal          @map("amount_base") @db.Decimal(20, 6)
+  pricingHistoryId  String?          @map("pricing_history_id") @db.Uuid
+  invoiceRef        String?          @map("invoice_ref")
+  supersededById    String?          @map("superseded_by") @db.Uuid
+  isAdjustment      Boolean          @default(false) @map("is_adjustment")
+  idempotencyKey    String           @unique @map("idempotency_key")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  createdBy         String?          @map("created_by") @db.Uuid
+  resource          InfrastructureResource? @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  providerAccount   ProviderAccount? @relation(fields: [providerAccountId], references: [id], onDelete: Restrict)
+  pricingHistory    PricingHistory?  @relation(fields: [pricingHistoryId], references: [id], onDelete: Restrict)
+  supersededBy      CostEntry?       @relation("Supersede", fields: [supersededById], references: [id])
+  supersedes        CostEntry[]      @relation("Supersede")
+  allocations       CostAllocation[]
+
+  @@index([periodStart, kind])
+  @@index([resourceId, periodStart])
+  @@index([providerAccountId, periodStart])
+  @@map("cost_entries")
+}
+
+/// Months locked after reconciliation. Edits inside them require adjustment entries.
+model BillingPeriod {
+  month    String    @id // YYYY-MM
+  closedAt DateTime? @map("closed_at")
+  closedBy String?   @map("closed_by") @db.Uuid
+
+  @@map("billing_periods")
+}
+
+model AllocationRule {
+  id            String                @id @default(uuid()) @db.Uuid
+  resourceId    String                @map("resource_id") @db.Uuid
+  method        AllocMethod
+  idlePolicy    IdlePolicy            @default(spread) @map("idle_policy")
+  weights       Json?
+  effectiveFrom DateTime              @map("effective_from") @db.Date
+  effectiveTo   DateTime?             @map("effective_to") @db.Date
+  version       Int
+  createdAt     DateTime              @default(now()) @map("created_at")
+  createdBy     String?               @map("created_by") @db.Uuid
+  resource      InfrastructureResource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  shares        AllocationRuleShare[]
+
+  @@unique([resourceId, version])
+  @@map("allocation_rules")
+}
+
+model AllocationRuleShare {
+  ruleId        String         @map("rule_id") @db.Uuid
+  environmentId String         @map("environment_id") @db.Uuid
+  percent       Decimal?       @db.Decimal(9, 6)
+  fixedAmount   Decimal?       @map("fixed_amount") @db.Decimal(20, 6)
+  rule          AllocationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  environment   Environment    @relation(fields: [environmentId], references: [id], onDelete: Restrict)
+
+  @@id([ruleId, environmentId])
+  @@map("allocation_rule_shares")
+}
+
+/// Measured (or manually entered) usage per environment on a shared resource for a month; feeds metric-based rules.
+model ResourceUsageSnapshot {
+  id            String     @id @default(uuid()) @db.Uuid
+  resourceId    String     @map("resource_id") @db.Uuid
+  environmentId String     @map("environment_id") @db.Uuid
+  month         String
+  metric        String // cpu, ram, storage, bandwidth
+  value         Decimal    @db.Decimal(20, 6)
+  source        DataSource @default(manual)
+  resource      InfrastructureResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, environmentId, month, metric, source])
+  @@map("resource_usage_snapshots")
+}
+
+model AllocationRun {
+  id          String           @id @default(uuid()) @db.Uuid
+  month       String
+  startedAt   DateTime         @default(now()) @map("started_at")
+  finishedAt  DateTime?        @map("finished_at")
+  isAdjustment Boolean         @default(false) @map("is_adjustment")
+  triggeredBy String?          @map("triggered_by") @db.Uuid
+  warnings    Json             @default("[]")
+  allocations CostAllocation[]
+
+  @@index([month, startedAt(sort: Desc)])
+  @@map("allocation_runs")
+}
+
+model CostAllocation {
+  id              String        @id @default(uuid()) @db.Uuid
+  allocationRunId String        @map("allocation_run_id") @db.Uuid
+  costEntryId     String        @map("cost_entry_id") @db.Uuid
+  /// null = AZTEAC unallocated / overhead
+  environmentId   String?       @map("environment_id") @db.Uuid
+  ruleId          String?       @map("rule_id") @db.Uuid
+  share           Decimal       @db.Decimal(14, 12)
+  amountBase      Decimal       @map("amount_base") @db.Decimal(20, 6)
+  basis           Json
+  run             AllocationRun @relation(fields: [allocationRunId], references: [id], onDelete: Cascade)
+  costEntry       CostEntry     @relation(fields: [costEntryId], references: [id], onDelete: Restrict)
+  environment     Environment?  @relation(fields: [environmentId], references: [id], onDelete: Restrict)
+
+  @@index([environmentId, allocationRunId])
+  @@index([allocationRunId, costEntryId])
+  @@map("cost_allocations")
+}
+
+// ───────────── Alerts ─────────────
+
+model Alert {
+  id         String    @id @default(uuid()) @db.Uuid
+  kind       String // renewal_due, budget_exceeded, cost_spike, sync_failed, discrepancy, server_down
+  severity   String // info, warning, critical
+  title      String
+  detail     String?
+  entity     String?
+  entityId   String?   @map("entity_id")
+  dedupKey   String    @unique @map("dedup_key")
+  status     String    @default("open") // open, acknowledged, resolved
+  createdAt  DateTime  @default(now()) @map("created_at")
+  ackedAt    DateTime? @map("acked_at")
+  ackedBy    String?   @map("acked_by") @db.Uuid
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("alerts")
+}
