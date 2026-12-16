@@ -15,6 +15,11 @@ const schema = z.object({
   DEFAULT_TIMEZONE: z.string().default('Africa/Cairo'),
   SESSION_TTL_HOURS: z.coerce.number().default(12),
   SESSION_IDLE_MINUTES: z.coerce.number().default(60),
+  /** Local development only: skip the MFA requirement for admin roles. Refused when NODE_ENV=production. */
+  DEV_SKIP_MFA: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   COOKIE_SECURE: z
     .string()
     .optional()
@@ -32,6 +37,8 @@ export function config(): AppConfig {
       throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
     }
     if (parsed.data.NODE_ENV === 'production' && !parsed.data.KEK_PATH) throw new Error('KEK_PATH is required in production');
+    if (parsed.data.NODE_ENV === 'production' && parsed.data.DEV_SKIP_MFA) throw new Error('DEV_SKIP_MFA cannot be used in production');
+    if (parsed.data.DEV_SKIP_MFA) console.warn('DEV_SKIP_MFA=true: MFA is not required for any role. Local development only.');
     cached = parsed.data;
   }
   return cached;
