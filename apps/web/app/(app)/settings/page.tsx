@@ -1,7 +1,7 @@
 'use client';
 
 import { can, useMe } from '@/components/shell';
-import { ActionForm, Status } from '@/components/ui';
+import { ActionForm, PageHeader, Pill, Status } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 import { date } from '@/lib/format';
 
@@ -19,8 +19,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <h1>Settings</h1>
-      <p className="sub">Team access, exchange rates and the audit log.</p>
+      <PageHeader title="Team & FX" sub="Team access, exchange rates and the audit log." />
       <Status error={users.error} loading={users.loading && !users.data} />
       <div className="grid cols-2">
         <div className="card">
@@ -32,7 +31,7 @@ export default function SettingsPage() {
                 <tr key={u.id}>
                   <td>{u.name}<div className="muted">{u.email}</div></td>
                   <td>{u.roles.map((r) => r.role.name).join(', ')}{u.clientScopes.length ? <div className="muted">{u.clientScopes.length} client(s)</div> : null}</td>
-                  <td>{u.mfaEnabled ? <span className="badge good">on</span> : <span className="badge">off</span>}</td>
+                  <td>{u.mfaEnabled ? <Pill tone="good" icon="check">On</Pill> : <Pill icon="x">Off</Pill>}</td>
                   <td>{date(u.lastLoginAt)}</td>
                   <td>{u.id !== me?.id && <button className="secondary" onClick={async () => { await api(`/users/${u.id}`, { method: 'PATCH', body: { isActive: !u.isActive } }); await users.reload(); }}>{u.isActive ? 'Deactivate' : 'Activate'}</button>}</td>
                 </tr>

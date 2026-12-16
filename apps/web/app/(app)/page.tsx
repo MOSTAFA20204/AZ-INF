@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { can, useMe } from '@/components/shell';
 import { TrendChart } from '@/components/trend-chart';
-import { Kpi, MonthPicker, Status } from '@/components/ui';
+import { Kpi, MonthPicker, PageHeader, ProviderTag, Status } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { currentMonth, date, money, pct } from '@/lib/format';
 
@@ -37,9 +37,9 @@ export default function OverviewPage() {
 
   return (
     <>
-      <h1>Executive overview</h1>
-      <p className="sub">Costs are shown in {c}. Estimated figures come from the price book until an invoice or provider bill replaces them.</p>
-      <div className="toolbar"><MonthPicker value={month} onChange={setMonth} /></div>
+      <PageHeader title="Overview" sub={`All figures in ${c}. Estimates come from the price book until a bill replaces them.`}>
+        <MonthPicker value={month} onChange={setMonth} />
+      </PageHeader>
       <Status error={error} loading={loading && !data} />
       {data && (
         <>
@@ -51,7 +51,7 @@ export default function OverviewPage() {
             <Kpi label="Unallocated / overhead" value={money(data.unallocated, c)} note={data.allocationRunId ? 'From the latest allocation run' : 'No allocation run yet'} />
             <Kpi label="Open alerts" value={data.counts.openAlerts} note={`${data.counts.servers} servers · ${data.counts.activeClients} active clients`} />
           </div>
-          {data.warnings.map((w) => <div key={w} className="error">{w}</div>)}
+          {data.warnings.map((w) => <div key={w} className="note-warn">{w}</div>)}
           <div className="grid cols-2">
             <div className="card">
               <h2>Monthly cost, last 12 months</h2>
@@ -64,8 +64,8 @@ export default function OverviewPage() {
                   <tbody>
                     {data.byProvider.map((p) => (
                       <tr key={p.slug}>
-                        <td style={{ width: '35%' }}>{p.name}</td>
-                        <td><div style={{ height: 8, width: `${(Number(p.amount) / maxProvider) * 100}%`, background: 'var(--series-actual)', borderRadius: '0 4px 4px 0' }} /></td>
+                        <td style={{ width: '38%' }}><ProviderTag slug={p.slug} name={p.name} /></td>
+                        <td><div className="bar-track"><div className="bar-fill" style={{ width: `${(Number(p.amount) / maxProvider) * 100}%` }} /></div></td>
                         <td className="num">{money(p.amount, c)}</td>
                       </tr>
                     ))}

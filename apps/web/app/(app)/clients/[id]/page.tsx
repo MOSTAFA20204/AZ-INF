@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use } from 'react';
 import { can, useMe } from '@/components/shell';
-import { ActionForm, Status } from '@/components/ui';
+import { ActionForm, PageHeader, Status, StatusPill } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { date, money } from '@/lib/format';
 
@@ -22,15 +22,16 @@ export default function ClientPage({ params }: { params: Promise<{ id: string }>
       <Status error={error} loading={loading && !data} />
       {data && (
         <>
-          <h1>{data.companyName}</h1>
-          <p className="sub">{data.code} · {data.status} · bills in {data.billingCurrency}{data.contactName ? ` · ${data.contactName}` : ''}{data.contactEmail ? ` <${data.contactEmail}>` : ''}</p>
+          <PageHeader title={data.companyName} sub={`${data.code} · bills in ${data.billingCurrency}${data.contactName ? ` · ${data.contactName}` : ''}${data.contactEmail ? ` <${data.contactEmail}>` : ''}`}>
+            <StatusPill value={data.status} />
+          </PageHeader>
           <div className="grid cols-2">
             <div className="card">
               <h2>Projects and environments</h2>
               {data.projects.length === 0 ? <div className="empty">No projects. <Link href="/projects">Add one</Link>.</div> : (
                 <table>
                   <thead><tr><th>Project</th><th>Type</th><th>Environments</th></tr></thead>
-                  <tbody>{data.projects.map((p) => <tr key={p.id}><td>{p.name}</td><td className="muted">{p.projectType}</td><td>{p.environments.map((e) => <span key={e.id} className="badge" style={{ marginRight: 4 }}>{e.name}</span>)}</td></tr>)}</tbody>
+                  <tbody>{data.projects.map((p) => <tr key={p.id}><td className="id">{p.name}</td><td className="muted">{p.projectType}</td><td><div className="row" style={{ gap: 4 }}>{p.environments.map((e) => <span key={e.id} className="tag">{e.name}</span>)}</div></td></tr>)}</tbody>
                 </table>
               )}
             </div>

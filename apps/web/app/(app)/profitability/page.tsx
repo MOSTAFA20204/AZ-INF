@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { MonthPicker, Status } from '@/components/ui';
+import { MonthPicker, PageHeader, Pill, Status } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { currentMonth, money, pct } from '@/lib/format';
 
@@ -15,14 +15,14 @@ export default function ProfitabilityPage() {
   const c = data?.currency ?? 'USD';
   return (
     <>
-      <h1>Client profitability</h1>
-      <p className="sub">Gross profit = recognised revenue − attributed cost (not net profit). Infrastructure the client pays directly is shown but excluded.</p>
+      <PageHeader title="Profitability" sub="Gross profit = recognised revenue − attributed cost (not net profit). Infrastructure a client pays directly is shown but excluded." />
       <div className="toolbar">
         <MonthPicker value={month} onChange={setMonth} />
-        <a className="badge" href={`/api/v1/reports/profitability.csv?month=${month}`}>Download CSV</a>
+        <span className="grow" />
+        <a href={`/api/v1/reports/profitability.csv?month=${month}`}><button className="ghost" type="button">Download CSV</button></a>
       </div>
       <Status error={error} loading={loading && !data} />
-      {data?.warnings.map((w) => <div key={w} className="error">{w}</div>)}
+      {data?.warnings.map((w) => <div key={w} className="note-warn">{w}</div>)}
       {data && (
         <div className="card">
           <table>
@@ -30,14 +30,14 @@ export default function ProfitabilityPage() {
             <tbody>
               {data.clients.map((r) => (
                 <tr key={r.clientId}>
-                  <td><Link href={`/clients/${r.clientId}`}>{r.companyName}</Link></td>
+                  <td className="id"><Link href={`/clients/${r.clientId}`}>{r.companyName}</Link></td>
                   <td className="num">{money(r.revenue, c)}</td>
                   <td className="num">{money(r.cost.infrastructure, c)}</td>
                   <td className="num">{money(r.cost.thirdParty, c)}</td>
                   <td className="num">{money(r.cost.labor, c)}</td>
                   <td className="num">{money(r.cost.total, c)}</td>
-                  <td className="num" style={{ color: Number(r.grossProfit) < 0 ? '#f39a9a' : undefined }}>{money(r.grossProfit, c)}</td>
-                  <td className="num">{r.grossMarginPct === null ? <span className="muted" title="No revenue this month">n/a</span> : pct(r.grossMarginPct)}</td>
+                  <td className="num" style={{ color: Number(r.grossProfit) < 0 ? 'var(--critical)' : undefined }}>{money(r.grossProfit, c)}</td>
+                  <td className="num">{r.grossMarginPct === null ? <span className="muted" title="No revenue this month">n/a</span> : <Pill tone={Number(r.grossMarginPct) < 0 ? 'critical' : Number(r.grossMarginPct) < 30 ? 'warning' : 'good'} icon={Number(r.grossMarginPct) < 30 ? 'warn' : 'check'}>{pct(r.grossMarginPct)}</Pill>}</td>
                   <td className="num">{pct(r.actualShare)}</td>
                   <td className="num muted">{money(r.cost.clientPaid, c)}</td>
                 </tr>
