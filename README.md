@@ -51,6 +51,8 @@ pnpm --filter @infraops/api dev                  # http://localhost:4000/api/v1
 pnpm --filter @infraops/web dev                  # http://localhost:3000 (proxies /api to the API)
 ```
 
+The API dev server compiles with `tsc --watch` and restarts on changes. It doesn't use tsx, because esbuild drops the decorator metadata that NestJS needs. The web dev server listens on 127.0.0.1 only.
+
 The first sign-in asks the super admin to enrol an authenticator app.
 
 ## Tests
