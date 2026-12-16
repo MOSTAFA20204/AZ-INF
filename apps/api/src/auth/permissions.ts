@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 export const PERMISSIONS = [
   'users:manage',
   'clients:read', 'clients:write',
@@ -68,6 +69,6 @@ export function resolveAccess(roleRows: { key: string; permissions: string[] }[]
   return {
     permissions,
     clientScope: unscoped ? null : scopes,
-    requiresMfa: defs.some((d) => d?.requiresMfa),
+    requiresMfa: !config().DEV_SKIP_MFA && defs.some((d) => d?.requiresMfa),
   };
 }
