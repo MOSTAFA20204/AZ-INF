@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { can, useMe } from '@/components/shell';
-import { PageHeader, Status, StatusPill, Tabs } from '@/components/ui';
+import { EmptyState, PageHeader, Status, StatusPill, Tabs } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 
 interface Alert { id: string; kind: string; severity: string; title: string; detail: string | null; status: string; createdAt: string }
@@ -18,7 +18,11 @@ export default function AlertsPage() {
       <Tabs value={status} onChange={setStatus} tabs={[{ value: 'open', label: 'Open', icon: 'warn' }, { value: 'acknowledged', label: 'Acknowledged', icon: 'clock' }, { value: 'resolved', label: 'Resolved', icon: 'check' }, { value: '', label: 'All', icon: 'layers' }]} />
       <Status error={error} loading={loading && !data} />
       <div className="card">
-        {data && data.data.length === 0 ? <div className="empty">No alerts.</div> : (
+        {data && data.data.length === 0 ? (
+          <EmptyState icon="check" title="All clear">
+            Nothing needs your attention. Upcoming renewals and bills that differ from estimates show up here.
+          </EmptyState>
+        ) : (
           <table>
             <thead><tr><th>Severity</th><th>Alert</th><th>Kind</th><th>Raised</th><th /></tr></thead>
             <tbody>

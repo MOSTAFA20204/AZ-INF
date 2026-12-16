@@ -141,3 +141,20 @@ export function MonthPicker({ value, onChange }: { value: string; onChange: (m: 
 export function Search({ value, onChange, placeholder = 'Search' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   return <span className="search"><input type="search" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} /></span>;
 }
+
+/** Friendly empty state: what this page is for, and the next steps to fill it. */
+export function EmptyState({ icon = 'dot', title, children, steps, actions }: { icon?: string; title: string; children?: ReactNode; steps?: ReactNode[]; actions?: ReactNode }) {
+  return (
+    <div className="empty-state" role="status">
+      <div className="icon"><Icon name={icon} size={26} /></div>
+      <h3>{title}</h3>
+      {children ? <p>{children}</p> : null}
+      {steps?.length ? (
+        <ol className="steps">
+          {steps.map((s, i) => <li key={i}><span className="n">{i + 1}</span><span>{s}</span></li>)}
+        </ol>
+      ) : null}
+      {actions ? <div className="actions">{actions}</div> : null}
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 
 import { can, useMe } from '@/components/shell';
 import { useState } from 'react';
-import { ActionForm, PageHeader, Pill, ProviderTag, Status, StatusPill } from '@/components/ui';
+import { ActionForm, EmptyState, PageHeader, Pill, ProviderTag, Status, StatusPill } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 
 interface Provider { id: string; slug: string; name: string; category: string; capabilities: Record<string, boolean>; docsUrl: string | null }
@@ -32,7 +32,11 @@ export default function ProvidersPage() {
       <Status error={accounts.error ?? providers.error} loading={accounts.loading && !accounts.data} />
       <div className="card">
         <h2>Accounts</h2>
-        {accounts.data && accounts.data.length === 0 ? <div className="empty">No provider accounts yet.</div> : (
+        {accounts.data && accounts.data.length === 0 ? (
+          <EmptyState icon="providers" title="No provider accounts yet" actions={can(me, 'providers:write') ? <button onClick={() => setOpen(true)}>Add an account</button> : undefined}>
+            Add the hosting accounts you pay for, like DigitalOcean, Hetzner or Vultr. Your servers are then linked to them.
+          </EmptyState>
+        ) : (
           <table>
             <thead><tr><th>Account</th><th>Provider</th><th>Paid by</th><th>Status</th><th>Credential</th><th className="num">Resources</th></tr></thead>
             <tbody>

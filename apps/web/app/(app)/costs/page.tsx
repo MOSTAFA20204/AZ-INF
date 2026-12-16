@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { can, useMe } from '@/components/shell';
-import { ActionForm, Kind, MonthPicker, PageHeader, Status, Tabs } from '@/components/ui';
+import { ActionForm, EmptyState, Kind, MonthPicker, PageHeader, Status, Tabs } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 import { currentMonth, date, money } from '@/lib/format';
 
@@ -100,7 +101,17 @@ export default function CostsPage() {
       {accrual && <div className="ok">{accrual}</div>}
       <Status error={error} loading={loading && !data} />
       <div className="card">
-        {data && data.data.length === 0 ? <div className="empty">No costs for {month}.</div> : (
+        {data && data.data.length === 0 ? (
+          kind ? <div className="empty">No {kind} costs for {month}.</div> : (
+            <EmptyState icon="costs" title={`No costs for ${month} yet`} steps={[
+              <>Add servers with their monthly price on <Link href="/infrastructure">Infrastructure</Link>.</>,
+              <>Click <b>Estimate from price book</b> above to fill in this month’s estimated costs.</>,
+              <>When the bill arrives, click <b>Record cost</b> to enter the actual amount.</>,
+            ]}>
+              Costs are what you pay providers each month. They come from server prices or from real bills.
+            </EmptyState>
+          )
+        ) : (
           <table>
             <thead><tr><th>Period</th><th>Kind</th><th>Source</th><th>Resource / account</th><th>Category</th><th>Description</th><th className="num">Amount</th><th className="num">USD</th></tr></thead>
             <tbody>

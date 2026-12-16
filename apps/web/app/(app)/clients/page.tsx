@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { can, useMe } from '@/components/shell';
-import { ActionForm, PageHeader, Search, Status, StatusPill, Tabs } from '@/components/ui';
+import { ActionForm, EmptyState, PageHeader, Search, Status, StatusPill, Tabs } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 
 interface Client { id: string; code: string; companyName: string; status: string; billingCurrency: string; contactName: string | null; _count: { projects: number } }
@@ -43,7 +43,13 @@ export default function ClientsPage() {
       <div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search clients" /></div>
       <Status error={error} loading={loading && !data} />
       <div className="card">
-        {data && rows.length === 0 ? <div className="empty">No clients match.</div> : (
+        {data && rows.length === 0 ? (
+          data.data.length > 0 ? <div className="empty">No clients match your search.</div> : (
+            <EmptyState icon="clients" title="No clients yet" actions={can(me, 'clients:write') ? <button onClick={() => setOpen(true)}>Add your first client</button> : undefined}>
+              Start here. Add the companies you host or build for, then add their projects and servers.
+            </EmptyState>
+          )
+        ) : (
           <table>
             <thead><tr><th>Code</th><th>Company</th><th>Status</th><th>Contact</th><th>Currency</th><th className="num">Projects</th></tr></thead>
             <tbody>

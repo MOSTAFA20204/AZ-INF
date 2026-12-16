@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { can, useMe } from '@/components/shell';
-import { ActionForm, PageHeader, Search, Status, StatusPill } from '@/components/ui';
+import { ActionForm, EmptyState, PageHeader, Search, Status, StatusPill } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 
 interface Project { id: string; name: string; projectType: string; status: string; client: { id: string; companyName: string }; environments: { id: string; kind: string; name: string; domains: string[] }[] }
@@ -39,7 +39,13 @@ export default function ProjectsPage() {
       <Status error={error} loading={loading && !data} />
       <div>
         <div className="card">
-          {data && rows.length === 0 ? <div className="empty">No projects yet.</div> : (
+          {data && rows.length === 0 ? (
+            data.length > 0 ? <div className="empty">No projects match your search.</div> : (
+              <EmptyState icon="projects" title="No projects yet" actions={writable ? <button onClick={() => setOpen(true)}>Add a project</button> : undefined}>
+                A project is the work you do for a client, like a website or an app. Add a <Link href="/clients">client</Link> first, then add their projects here.
+              </EmptyState>
+            )
+          ) : (
             <table>
               <thead><tr><th>Project</th><th>Client</th><th>Type</th><th>Status</th><th>Environments</th></tr></thead>
               <tbody>

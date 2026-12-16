@@ -5,8 +5,8 @@ import { money } from '@/lib/format';
 
 interface Point { month: string; actual: string; estimated: string }
 
-const H = 200;
-const PAD = { top: 12, right: 8, bottom: 24, left: 56 };
+const H = 220;
+const PAD = { top: 12, right: 8, bottom: 28, left: 60 };
 
 function niceMax(v: number): number {
   if (v <= 0) return 1;
@@ -17,7 +17,7 @@ function niceMax(v: number): number {
 /** Monthly cost, actual (solid) stacked under estimated (hatched), so estimates are never read as billed money. */
 export function TrendChart({ points, currency }: { points: Point[]; currency: string }) {
   const [hover, setHover] = useState<number | null>(null);
-  const width = 720;
+  const width = 520;
   const max = niceMax(Math.max(...points.map((p) => Number(p.actual) + Number(p.estimated)), 0));
   const innerW = width - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
@@ -43,7 +43,7 @@ export function TrendChart({ points, currency }: { points: Point[]; currency: st
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={t === 0 ? 1 : 0.5} />
-            <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--text-muted)">{money(String(t), currency).replace(/\.00$/, '')}</text>
+            <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize="13" fill="var(--text-muted)">{money(String(t), currency).replace(/\.00$/, '')}</text>
           </g>
         ))}
         {points.map((p, i) => {
@@ -58,7 +58,7 @@ export function TrendChart({ points, currency }: { points: Point[]; currency: st
               <rect x={PAD.left + slot * i} y={PAD.top} width={slot} height={innerH} fill="transparent" />
               {a > 0 && <rect x={x} y={aTop} width={barW} height={y(0) - aTop} rx={e > 0 ? 0 : 4} fill="var(--series-actual)" />}
               {e > 0 && <rect x={x} y={eTop} width={barW} height={Math.max(aTop - eTop - gap, 1)} rx={4} fill="url(#hatch)" />}
-              <text x={PAD.left + slot * i + slot / 2} y={H - 6} textAnchor="middle" fontSize="10" fill={hover === i ? 'var(--text-primary)' : 'var(--text-muted)'}>{p.month.slice(2)}</text>
+              <text x={PAD.left + slot * i + slot / 2} y={H - 6} textAnchor="middle" fontSize="13" fill={hover === i ? 'var(--text-primary)' : 'var(--text-muted)'}>{new Date(`${p.month}-01T00:00:00Z`).toLocaleString('en', { month: 'short', timeZone: 'UTC' })}</text>
             </g>
           );
         })}
