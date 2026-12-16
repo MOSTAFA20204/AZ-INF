@@ -1,9 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { can, useMe } from '@/components/shell';
 import { Flow } from '@/components/flow';
-import { MonthPicker, PageHeader, Status } from '@/components/ui';
+import { EmptyState, MonthPicker, PageHeader, Status } from '@/components/ui';
 import { api, errorText, useApi } from '@/lib/api';
 import { currentMonth, money } from '@/lib/format';
 
@@ -45,7 +46,16 @@ export default function AllocationPage() {
       <div className="toolbar"><MonthPicker value={month} onChange={setMonth} /></div>
       {msg && <div className="ok">{msg}</div>}
       <Status error={runs.error} loading={runs.loading && !runs.data} />
-      {runs.data && !latest && <div className="empty">No allocation run for {month} yet.</div>}
+      {runs.data && !latest && (
+        <EmptyState icon="allocation" title={`Shared costs for ${month} haven’t been split yet`} steps={[
+          <>Add your servers with their monthly price on <Link href="/infrastructure">Infrastructure</Link>.</>,
+          <>On a shared server, add a sharing rule that says which projects use it.</>,
+          <>On <Link href="/costs">Costs</Link>, click <b>Estimate from price book</b> to fill in this month’s costs.</>,
+          <>Come back here and click <b>Run allocation</b>.</>,
+        ]}>
+          This page shows how each month’s server bills are split between your clients and projects.
+        </EmptyState>
+      )}
       {summary && summary.lines.length > 0 && (
         <div className="card" style={{ marginBottom: 14 }}>
           <div className="card-head"><h2>Where {month}’s money went</h2><span className="muted">Latest run · {new Date(summary.run.startedAt).toLocaleString()}</span></div>

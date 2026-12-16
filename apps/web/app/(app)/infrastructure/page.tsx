@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { pickPrice, PriceFields } from '@/components/price-fields';
 import { can, useMe } from '@/components/shell';
-import { ActionForm, PageHeader, ProviderTag, Search, Status, StatusPill, Tabs } from '@/components/ui';
+import { ActionForm, EmptyState, PageHeader, ProviderTag, Search, Status, StatusPill, Tabs } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { date, money } from '@/lib/format';
 
@@ -67,7 +67,13 @@ export default function InfrastructurePage() {
       </div>
       <Status error={error} loading={loading && !data} />
       <div className="card">
-        {data && rows.length === 0 ? <div className="empty">No resources yet.</div> : (
+        {data && rows.length === 0 ? (
+          (data ?? []).length > 0 ? <div className="empty">Nothing matches this filter.</div> : (
+            <EmptyState icon="server" title="No servers or services yet" actions={can(me, 'infra:write') ? <button onClick={() => setOpen(true)}>Add a server</button> : undefined}>
+              Add each server, database or subscription you pay for, with its monthly price. Add a <Link href="/providers">provider account</Link> first so you can say where it runs.
+            </EmptyState>
+          )
+        ) : (
           <table>
             <thead><tr><th>Name</th><th>Type</th><th>Provider</th><th>Used by</th><th className="num">Current price</th><th>Renews</th><th>Status</th></tr></thead>
             <tbody>

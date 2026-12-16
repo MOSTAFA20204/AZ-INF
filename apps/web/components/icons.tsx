@@ -21,7 +21,7 @@ const P: Record<string, string> = {
   user: 'M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6c0-2.8 2.2-4 5-4s5 1.2 5 4',
 };
 
-export function Icon({ name, size = 14 }: { name: keyof typeof P | string; size?: number }) {
+export function Icon({ name, size = 16 }: { name: keyof typeof P | string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={P[name] ?? P.dot} />
