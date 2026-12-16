@@ -7,3 +7,6 @@ coverage/
 !.env.example
 *.log
 secrets/
+next-env.d.ts
+*.tsbuildinfo
+deploy/backups/

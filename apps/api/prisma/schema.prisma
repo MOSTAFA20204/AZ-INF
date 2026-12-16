@@ -4,7 +4,9 @@
 // prisma/migrations/*_constraints/migration.sql.
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // Explicit so images built without OpenSSL tooling still ship the OpenSSL 3 engine Debian bookworm needs.
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {

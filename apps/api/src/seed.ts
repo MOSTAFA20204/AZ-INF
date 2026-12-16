@@ -1,12 +1,12 @@
 /**
  * Creates the first super admin. Roles and the provider catalogue are synced by the API at start-up.
- * Usage: ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" ADMIN_PASSWORD='…' pnpm --filter @infraops/api db:seed
- * The password is read from the environment so it never lands in shell history as an argument.
+ * Usage: ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" ADMIN_PASSWORD='…' pnpm --filter @infraops/api db:seed  (production: docker compose run --rm api node dist/seed.js)
+ * The password is read from the environment; set it with `read -rs ADMIN_PASSWORD; export ADMIN_PASSWORD` to keep it out of shell history.
  */
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
-import { hashPassword, validatePasswordPolicy } from '../src/auth/auth.service.js';
-import { ROLES } from '../src/auth/permissions.js';
+import { hashPassword, validatePasswordPolicy } from './auth/auth.service.js';
+import { ROLES } from './auth/permissions.js';
 
 const prisma = new PrismaClient();
 
