@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { can, useMe } from '@/components/shell';
-import { ActionForm, Status } from '@/components/ui';
+import { ActionForm, PageHeader, Search, Status, StatusPill } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 
 interface Project { id: string; name: string; projectType: string; status: string; client: { id: string; companyName: string }; environments: { id: string; kind: string; name: string; domains: string[] }[] }
@@ -13,24 +14,43 @@ export default function ProjectsPage() {
   const { data, error, loading, reload } = useApi<Project[]>('/projects');
   const clients = useApi<Page<{ id: string; companyName: string }>>('/clients?limit=200');
   const writable = can(me, 'projects:write');
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const rows = (data ?? []).filter((p) => !q || `${p.name} ${p.client.companyName}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <h1>Projects</h1>
-      <p className="sub">Each project has environments (production, staging…). Costs are attributed to environments.</p>
+      <PageHeader title="Projects" sub="Each project has environments (production, staging…). Costs are attributed to environments." action={writable ? { label: 'Add project', onClick: () => setOpen(!open), open } : undefined} />
+      {open && writable && (
+        <div className="panel">
+          <ActionForm submit="Save project" success="Project added with a production environment" onSubmit={async (v) => { await api('/projects', { method: 'POST', body: { ...v, techStack: v.techStack ? v.techStack.split(',').map((t) => t.trim()) : [] } }); await reload(); }}>
+            <div className="row">
+              <label>Client<select name="clientId" required>{clients.data?.data.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}</select></label>
+              <label>Name<input name="name" required /></label>
+              <label>Type<select name="projectType">{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+            </div>
+            <div className="row">
+              <label>Tech stack<input name="techStack" placeholder="Next.js, NestJS, Postgres" /></label>
+              <label>Repository URL<input name="repoUrl" type="url" /></label>
+            </div>
+          </ActionForm>
+        </div>
+      )}
+      <div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search projects" /></div>
       <Status error={error} loading={loading && !data} />
-      <div className="grid cols-2">
+      <div>
         <div className="card">
-          {data && data.length === 0 ? <div className="empty">No projects yet.</div> : (
+          {data && rows.length === 0 ? <div className="empty">No projects yet.</div> : (
             <table>
-              <thead><tr><th>Project</th><th>Client</th><th>Type</th><th>Environments</th></tr></thead>
+              <thead><tr><th>Project</th><th>Client</th><th>Type</th><th>Status</th><th>Environments</th></tr></thead>
               <tbody>
-                {data?.map((p) => (
+                {rows.map((p) => (
                   <tr key={p.id}>
-                    <td>{p.name}</td>
+                    <td className="id">{p.name}</td>
                     <td><Link href={`/clients/${p.client.id}`}>{p.client.companyName}</Link></td>
                     <td className="muted">{p.projectType}</td>
+                    <td><StatusPill value={p.status} /></td>
                     <td>
-                      {p.environments.map((e) => <span key={e.id} className="badge" title={e.domains.join(', ')} style={{ marginRight: 4 }}>{e.name}</span>)}
+                      <div className="row" style={{ gap: 4 }}>{p.environments.map((e) => <span key={e.id} className="tag" title={e.domains.join(', ')}>{e.name}</span>)}</div>
                       {writable && (
                         <details>
                           <summary>Add environment</summary>
@@ -48,20 +68,6 @@ export default function ProjectsPage() {
             </table>
           )}
         </div>
-        {writable && (
-          <div className="card">
-            <h2>Add project</h2>
-            <ActionForm submit="Add project" success="Project added with a production environment" onSubmit={async (v) => { await api('/projects', { method: 'POST', body: { ...v, techStack: v.techStack ? v.techStack.split(',').map((t) => t.trim()) : [] } }); await reload(); }}>
-              <label>Client<select name="clientId" required>{clients.data?.data.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}</select></label>
-              <div className="row">
-                <label>Name<input name="name" required /></label>
-                <label>Type<select name="projectType">{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
-              </div>
-              <label>Tech stack<input name="techStack" placeholder="Next.js, NestJS, Postgres" /></label>
-              <label>Repository URL<input name="repoUrl" type="url" /></label>
-            </ActionForm>
-          </div>
-        )}
       </div>
     </>
   );

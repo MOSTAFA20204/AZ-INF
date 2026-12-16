@@ -27,8 +27,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login card">
-      <h1>AZTEAC InfraOps</h1>
+    <div className="login-wrap"><div className="login card">
+      <div className="brand" style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}><span className="logo" style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--ink)', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 700 }}>AZ</span><h1>InfraOps</h1></div>
       <p className="sub">Sign in with your company account.</p>
       {step === 'password' && (
         <ActionForm submit="Sign in" onSubmit={login}>
@@ -48,6 +48,6 @@ export default function LoginPage() {
           <label>Authenticator code<input name="code" inputMode="numeric" pattern="\d{6}" autoComplete="one-time-code" required /></label>
         </ActionForm>
       )}
-    </div>
+    </div></div>
   );
 }

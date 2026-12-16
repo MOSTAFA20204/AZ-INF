@@ -3,7 +3,8 @@
 import { use, useState } from 'react';
 import { pickPrice, PriceFields } from '@/components/price-fields';
 import { can, useMe } from '@/components/shell';
-import { ActionForm, Kind, Status } from '@/components/ui';
+import { Flow } from '@/components/flow';
+import { ActionForm, Kind, PageHeader, ProviderTag, Status, StatusPill } from '@/components/ui';
 import { api, type Page, useApi } from '@/lib/api';
 import { currentMonth, date, money } from '@/lib/format';
 
@@ -11,7 +12,7 @@ interface Env { id: string; name: string; project: { name: string; client: { com
 interface Detail {
   id: string; name: string; resourceType: string; status: string; region: string | null; externalId: string | null; source: string; isShared: boolean;
   capacityCpu: string | null; capacityRamMb: string | null; capacityDiskGb: string | null; capacityBwGb: string | null; activeFrom: string; renewalDate: string | null;
-  providerAccount: { label: string; provider: { name: string } } | null;
+  providerAccount: { label: string; provider: { name: string; slug: string } } | null;
   pricingPlans: { id: string; billingModel: string; currency: string; history: { id: string; effectiveFrom: string; effectiveTo: string | null; unitPrice: string; taxRate: string; discountRate: string; monthlyCap: string | null; source: string; evidenceUrl: string | null }[] }[];
   allocationRules: { id: string; version: number; method: string; idlePolicy: string; effectiveFrom: string; effectiveTo: string | null; shares: { environmentId: string; percent: string | null; fixedAmount: string | null; environment: Env }[] }[];
 }
@@ -33,17 +34,33 @@ export default function ResourcePage({ params }: { params: Promise<{ id: string 
       <Status error={error} loading={loading && !data} />
       {data && (
         <>
-          <h1>{data.name}</h1>
-          <p className="sub">
-            {data.resourceType} · {data.providerAccount ? `${data.providerAccount.provider.name} (${data.providerAccount.label})` : 'no provider account'}
-            {data.region ? ` · ${data.region}` : ''} · active from {date(data.activeFrom)} · source: {data.source}
-          </p>
+          <PageHeader title={data.name} sub={`${data.resourceType}${data.region ? ` · ${data.region}` : ''} · active from ${date(data.activeFrom)} · source: ${data.source}`}>
+            {data.providerAccount ? <ProviderTag slug={data.providerAccount.provider.slug} name={`${data.providerAccount.provider.name} · ${data.providerAccount.label}`} /> : null}
+            <StatusPill value={data.status} />
+          </PageHeader>
           <div className="grid kpis">
             <div className="card kpi"><div className="label">vCPU</div><div className="value">{data.capacityCpu ? Number(data.capacityCpu) : '—'}</div></div>
             <div className="card kpi"><div className="label">RAM</div><div className="value">{data.capacityRamMb ? `${Number(data.capacityRamMb) / 1024} GB` : '—'}</div></div>
             <div className="card kpi"><div className="label">Disk</div><div className="value">{data.capacityDiskGb ? `${Number(data.capacityDiskGb)} GB` : '—'}</div></div>
             <div className="card kpi"><div className="label">Renews</div><div className="value">{date(data.renewalDate)}</div></div>
           </div>
+          {current && (
+            <div className="card" style={{ marginBottom: 14 }}>
+              <div className="card-head"><h2>Who uses this {data.isShared ? 'shared ' : ''}resource</h2><span className="muted">Rule v{current.version} · {current.method.replace('_', ' ')} · idle capacity: {current.idlePolicy === 'overhead' ? 'AZTEAC overhead' : 'spread'}</span></div>
+              <Flow
+                ariaLabel={`${data.name} is shared by ${current.shares.length} environments`}
+                lanes={[
+                  { title: 'Resource', icon: 'server', nodes: [{ id: 'res', title: data.name, meta: data.resourceType, badge: data.providerAccount?.provider.name, figure: (() => { const h = data.pricingPlans.flatMap((p) => p.history.map((x) => ({ ...x, cur: p.currency }))).find((x) => !x.effectiveTo); return h ? `${money(h.unitPrice, h.cur)} / month` : undefined; })() }] },
+                  { title: 'Environments', icon: 'layers', nodes: current.shares.map((s) => ({ id: `env:${s.environmentId}`, title: `${s.environment.project.name} · ${s.environment.name}`, meta: s.environment.project.client.companyName })) },
+                  { title: 'Clients', icon: 'user', nodes: [...new Set(current.shares.map((s) => s.environment.project.client.companyName))].map((c) => ({ id: `client:${c}`, title: c })) },
+                ]}
+                links={[
+                  ...current.shares.map((s) => ({ from: 'res', to: `env:${s.environmentId}`, label: s.percent ? `${Number(s.percent)}%` : s.fixedAmount ? money(s.fixedAmount) : current.method === 'equal' ? `1/${current.shares.length}` : current.method.toUpperCase() })),
+                  ...current.shares.map((s) => ({ from: `env:${s.environmentId}`, to: `client:${s.environment.project.client.companyName}` })),
+                ]}
+              />
+            </div>
+          )}
           <div className="grid cols-2">
             <div className="card">
               <h2>Price history</h2>

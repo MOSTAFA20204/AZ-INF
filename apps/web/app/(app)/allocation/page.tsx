@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { can, useMe } from '@/components/shell';
-import { MonthPicker, Status } from '@/components/ui';
+import { Flow } from '@/components/flow';
+import { MonthPicker, PageHeader, Status } from '@/components/ui';
 import { api, errorText, useApi } from '@/lib/api';
 import { currentMonth, money } from '@/lib/format';
 
 interface Run { id: string; month: string; startedAt: string; finishedAt: string | null; warnings: { costEntryId: string; message: string }[] }
-interface Summary { run: Run; total: string; lines: { environmentId: string | null; environment: { name: string } | null; project: { name: string } | null; client: { companyName: string } | null; amountBase: string }[] }
+interface Summary { run: Run; total: string; lines: { environmentId: string | null; environment: { name: string } | null; project: { name: string } | null; client: { id: string; companyName: string } | null; amountBase: string }[] }
 
 export default function AllocationPage() {
   const me = useMe();
@@ -23,10 +24,13 @@ export default function AllocationPage() {
 
   return (
     <>
-      <h1>Shared cost allocation</h1>
-      <p className="sub">Splits each month’s costs across environments using each resource’s rule. Every run reconciles to the cent; the latest run feeds profitability.</p>
-      <div className="toolbar">
-        <MonthPicker value={month} onChange={setMonth} />
+      <PageHeader title="Shared costs" sub="Each month’s costs split across environments by each resource’s rule. Every run adds up to the cent; the latest run feeds profitability.">
+        {can(me, 'periods:close') && (
+          <button className="secondary" onClick={async () => {
+            if (!window.confirm(`Close ${month}? Costs in a closed month can only change through adjustments.`)) return;
+            try { await api(`/periods/${month}/close`, { method: 'POST' }); setMsg(`${month} closed.`); } catch (e) { setMsg(errorText(e)); }
+          }}>Close month</button>
+        )}
         {can(me, 'allocation:write') && (
           <button onClick={async () => {
             setMsg(null);
@@ -35,22 +39,41 @@ export default function AllocationPage() {
               setMsg(`Allocated ${r.entries} cost entries${r.warnings.length ? ` with ${r.warnings.length} warnings` : ''}.`);
               await runs.reload();
             } catch (e) { setMsg(errorText(e)); }
-          }}>Run allocation for {month}</button>
+          }}>Run allocation</button>
         )}
-        {can(me, 'periods:close') && (
-          <button className="secondary" onClick={async () => {
-            if (!window.confirm(`Close ${month}? Costs in a closed month can only change through adjustments.`)) return;
-            try { await api(`/periods/${month}/close`, { method: 'POST' }); setMsg(`${month} closed.`); } catch (e) { setMsg(errorText(e)); }
-          }}>Close month</button>
-        )}
-      </div>
+      </PageHeader>
+      <div className="toolbar"><MonthPicker value={month} onChange={setMonth} /></div>
       {msg && <div className="ok">{msg}</div>}
       <Status error={runs.error} loading={runs.loading && !runs.data} />
       {runs.data && !latest && <div className="empty">No allocation run for {month} yet.</div>}
+      {summary && summary.lines.length > 0 && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <div className="card-head"><h2>Where {month}’s money went</h2><span className="muted">Latest run · {new Date(summary.run.startedAt).toLocaleString()}</span></div>
+          <Flow
+            ariaLabel={`${money(summary.total)} of costs split across ${summary.lines.length} destinations`}
+            lanes={[
+              { title: 'Costs', icon: 'costs', nodes: [{ id: 'total', title: `${month} costs`, meta: 'Actual and estimated, USD', figure: money(summary.total) }] },
+              { title: 'Environments', icon: 'layers', nodes: summary.lines.map((l) => (l.environmentId ? { id: `env:${l.environmentId}`, title: `${l.project?.name} · ${l.environment?.name}`, meta: l.client?.companyName } : { id: 'env:none', title: 'No environment', meta: 'Idle capacity, costs without a rule' })) },
+              {
+                title: 'Clients',
+                icon: 'user',
+                nodes: [
+                  ...[...new Map(summary.lines.filter((l) => l.client).map((l) => [l.client!.id, l.client!])).values()].map((c) => ({ id: `client:${c.id}`, title: c.companyName, figure: money(String(summary.lines.filter((l) => l.client?.id === c.id).reduce((a, l) => a + Number(l.amountBase), 0))) })),
+                  ...(summary.lines.some((l) => !l.environmentId) ? [{ id: 'overhead', title: 'AZTEAC overhead', meta: 'Kept by AZTEAC', badge: 'Unallocated', figure: money(summary.lines.find((l) => !l.environmentId)!.amountBase) }] : []),
+                ],
+              },
+            ]}
+            links={[
+              ...summary.lines.map((l) => ({ from: 'total', to: l.environmentId ? `env:${l.environmentId}` : 'env:none', label: money(l.amountBase) })),
+              ...summary.lines.map((l) => (l.client ? { from: `env:${l.environmentId}`, to: `client:${l.client.id}` } : { from: 'env:none', to: 'overhead' })),
+            ]}
+          />
+        </div>
+      )}
       {summary && (
         <div className="grid cols-2">
           <div className="card">
-            <h2>Latest run · {new Date(summary.run.startedAt).toLocaleString()}</h2>
+            <h2>Allocation detail</h2>
             <table>
               <thead><tr><th>Client</th><th>Project · environment</th><th className="num">Allocated</th></tr></thead>
               <tbody>
