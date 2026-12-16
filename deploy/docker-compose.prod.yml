@@ -1,0 +1,103 @@
+# AZTEAC InfraOps — single-VPS production stack. Run from this folder:
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+name: infraops
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://infraops:${POSTGRES_PASSWORD}@postgres:5432/infraops
+  APP_URL: ${APP_URL:-https://${DOMAIN}}
+  KEK_PATH: /run/secrets/kek
+  KEK_VERSION: ${KEK_VERSION:-1}
+  BASE_CURRENCY: USD
+  DEFAULT_TIMEZONE: Africa/Cairo
+  COOKIE_SECURE: "true"
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: infraops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: infraops
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U infraops -d infraops"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [internal]
+
+  migrate:
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    image: infraops-api:latest
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    environment: *api-env
+    secrets: [kek]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [internal]
+    restart: "no"
+
+  api:
+    image: infraops-api:latest
+    init: true
+    restart: unless-stopped
+    environment: *api-env
+    secrets: [kek]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+
+  worker:
+    image: infraops-api:latest
+    init: true
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment: *api-env
+    secrets: [kek]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [internal, egress]
+
+  web:
+    init: true
+    build: { context: .., dockerfile: apps/web/Dockerfile }
+    image: infraops-web:latest
+    restart: unless-stopped
+    networks: [internal]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, web]
+    networks: [internal, egress]
+
+secrets:
+  # 32 random bytes, created once: head -c 32 /dev/urandom | base64 > secrets/kek && chmod 600 secrets/kek
+  # Back it up separately from the database: without it, stored provider credentials cannot be decrypted.
+  kek:
+    file: ./secrets/kek
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    internal: true
+  egress: {}
